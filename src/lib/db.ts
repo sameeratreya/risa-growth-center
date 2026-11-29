@@ -15,7 +15,10 @@ function makeClient() {
   return postgres(url, {
     // Supabase transaction pooler (port 6543) does not support prepared statements.
     prepare: false,
-    max: 5,
+    // One connection per serverless instance: Supabase poolers cap clients, and
+    // concurrent/pipelined queries through the pooler can hang.
+    max: 1,
+    connect_timeout: 10,
     idle_timeout: 20,
     ssl: url.includes("localhost") || url.includes("127.0.0.1") ? false : "require",
     // Counts and INR values fit safely in a JS number.
@@ -24,7 +27,25 @@ function makeClient() {
   });
 }
 
-export const sql = globalThis.__sql ?? (globalThis.__sql = makeClient());
+const raw = globalThis.__sql ?? (globalThis.__sql = makeClient());
+
+// Run queries strictly one at a time per instance (no pipelining through the pooler).
+let chain: Promise<unknown> = Promise.resolve();
+function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+  const run = chain.then(fn, fn);
+  chain = run.catch(() => undefined);
+  return run;
+}
+
+type Raw = typeof raw;
+const serial = ((strings: TemplateStringsArray, ...values: unknown[]) =>
+  enqueue(() => (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<unknown>)(strings, ...values))) as unknown as Raw;
+Object.assign(serial, {
+  json: raw.json.bind(raw),
+  unsafe: (q: string) => enqueue(() => raw.unsafe(q)),
+  begin: (...args: unknown[]) => enqueue(() => (raw.begin as (...a: unknown[]) => Promise<unknown>)(...args)),
+});
+export const sql = serial;
 
 /** Load the original dataset (drops and recreates every table). */
 export async function resetDatabase() {

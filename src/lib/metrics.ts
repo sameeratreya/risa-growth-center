@@ -264,21 +264,42 @@ export async function referenceNow(): Promise<Date> {
 
 export async function getTrend() {
   await ensureDb();
-  return sql`
-    with days as (
-      select d::date as day from event_info e,
-      generate_series(e.history_start, e.history_end, interval '7 day') d
-      union select history_end from event_info),
-    cut as (select day, (day::text || 'T23:59:59.999+05:30')::timestamptz as c from days)
-    select cut.day::text as day,
-      (select count(*) from (select distinct on (brand_id) qualification_status from brand_qualification
-         where effective_at <= cut.c order by brand_id, effective_at desc, history_id desc) q where q.qualification_status='qualified') as qualified,
-      (select count(*) from (select distinct on (opportunity_id) stage from opportunity_history
-         where effective_at <= cut.c order by opportunity_id, effective_at desc, history_id desc) s where s.stage='partner_confirmed') as confirmed,
-      (select count(distinct brand_id) from interactions where occurred_at <= cut.c and event_type in ('outreach_sent','introduction_received','web_inbound')) as reached,
-      (select qualified_brands_goal from targets where effective_at <= cut.c order by effective_at desc limit 1) as qualified_goal,
-      (select confirmed_partnerships_goal from targets where effective_at <= cut.c order by effective_at desc limit 1) as confirmed_goal
-    from cut order by cut.day`;
+  // Three small reads, then weekly snapshots computed in memory (latest version per entity at each cutoff).
+  const [ev] = await sql`select history_start::text as hs, history_end::text as he from event_info limit 1`;
+  const quals = await sql<{ brand_id: string; qualification_status: string; t: number; hid: string }[]>`
+    select brand_id, qualification_status, extract(epoch from effective_at)::float8 as t, history_id as hid from brand_qualification`;
+  const opps = await sql<{ opportunity_id: string; stage: string; t: number; hid: string }[]>`
+    select opportunity_id, stage, extract(epoch from effective_at)::float8 as t, history_id as hid from opportunity_history`;
+  const reach = await sql<{ brand_id: string; t: number }[]>`
+    select brand_id, min(extract(epoch from occurred_at))::float8 as t from interactions
+    where event_type in ('outreach_sent','introduction_received','web_inbound') group by brand_id`;
+  const targets = await sql<{ t: number; q: number; c: number }[]>`
+    select extract(epoch from effective_at)::float8 as t, qualified_brands_goal as q, confirmed_partnerships_goal as c from targets order by effective_at`;
+  const latestCount = <R extends { t: number; hid: string }>(rows: R[], key: (r: R) => string, val: (r: R) => string, want: string, cut: number) => {
+    const best = new Map<string, R>();
+    for (const r of rows) {
+      if (r.t > cut) continue;
+      const k = key(r); const cur = best.get(k);
+      if (!cur || r.t > cur.t || (r.t === cur.t && r.hid > cur.hid)) best.set(k, r);
+    }
+    let n = 0; for (const r of best.values()) if (val(r) === want) n++;
+    return n;
+  };
+  const days: string[] = [];
+  for (let d = new Date(ev.hs + "T00:00:00Z"); d.toISOString().slice(0, 10) <= ev.he; d.setUTCDate(d.getUTCDate() + 7)) days.push(d.toISOString().slice(0, 10));
+  if (days[days.length - 1] !== ev.he) days.push(ev.he);
+  return days.map((day) => {
+    const cut = new Date(`${day}T23:59:59.999+05:30`).getTime() / 1000;
+    const tg = [...targets].reverse().find((t) => t.t <= cut);
+    return {
+      day,
+      qualified: latestCount(quals, (r) => r.brand_id, (r) => r.qualification_status, "qualified", cut),
+      confirmed: latestCount(opps, (r) => r.opportunity_id, (r) => r.stage, "partner_confirmed", cut),
+      reached: reach.filter((r) => r.t <= cut).length,
+      qualified_goal: tg?.q ?? null,
+      confirmed_goal: tg?.c ?? null,
+    };
+  });
 }
 
 export async function getOwners(asOf?: string | null) {

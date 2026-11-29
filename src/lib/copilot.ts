@@ -141,15 +141,29 @@ export async function chat(history: ChatMsg[]) {
   const proposals: Proposal[] = [];
   const trace: Trace[] = [];
   const today = new Date().toISOString().slice(0, 10);
+  let activeModel = model;
+  const fallbacks = [model, "gemini-flash-latest", "gemini-2.5-flash"].filter((m, i, a) => a.indexOf(m) === i);
+  const generate = async () => {
+    for (;;) {
+      try {
+        return await ai.models.generateContent({
+          model: activeModel, contents,
+          config: { systemInstruction: systemPrompt(today), tools: [{ functionDeclarations: TOOLS }], temperature: 0.2 },
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        const next = fallbacks[fallbacks.indexOf(activeModel) + 1];
+        if (next && /not found|not supported|404/i.test(msg)) { activeModel = next; continue; }
+        throw new Error(`Gemini API error (model ${activeModel}): ${msg.slice(0, 400)}`);
+      }
+    }
+  };
   for (let step = 0; step < 8; step++) {
-    const res = await ai.models.generateContent({
-      model, contents,
-      config: { systemInstruction: systemPrompt(today), tools: [{ functionDeclarations: TOOLS }], temperature: 0.2 },
-    });
+    const res = await generate();
     const cand = res.candidates?.[0]?.content;
     const calls = res.functionCalls ?? [];
     if (!calls.length) {
-      return { reply: res.text ?? "(no answer)", proposals, trace, model };
+      return { reply: res.text ?? "(no answer)", proposals, trace, model: activeModel };
     }
     // Keep the model turn as returned (preserves thought signatures for Gemini 3 models).
     contents.push(cand ?? { role: "model", parts: calls.map((fc) => ({ functionCall: fc })) });
@@ -168,7 +182,7 @@ export async function chat(history: ChatMsg[]) {
     }
     contents.push({ role: "user", parts });
   }
-  return { reply: "I needed too many steps to answer that. Could you narrow the question?", proposals, trace, model };
+  return { reply: "I needed too many steps to answer that. Could you narrow the question?", proposals, trace, model: activeModel };
 }
 
 export { runTool as _runToolForTests };
