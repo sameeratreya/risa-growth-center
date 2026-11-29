@@ -142,7 +142,7 @@ export async function chat(history: ChatMsg[]) {
   const trace: Trace[] = [];
   const today = new Date().toISOString().slice(0, 10);
   let activeModel = model;
-  const fallbacks = [model, "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"].filter((m, i, a) => a.indexOf(m) === i);
+  const fallbacks = [model, "gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-flash"].filter((m, i, a) => a.indexOf(m) === i);
   let retries = 0;
   const errors: string[] = [];
   const generate = async () => {
