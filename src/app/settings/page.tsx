@@ -14,8 +14,8 @@ export default async function Settings() {
       <PageHeader title="Data, rules & assumptions"><ResetButton /></PageHeader>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Source data quality" subtitle="Sponsor Dataset.xlsx · duplicates are import retries with the same stable ID">
-          <table className="w-full"><thead><tr>{["Table", "Source rows", "Unique", "Duplicates removed"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
-            <tbody>{imp.map((r) => <tr key={r.table_name} className="border-t border-slate-100 dark:border-slate-800"><td className={td}>{r.table_name}</td><td className={td}>{r.source_rows}</td><td className={td}>{r.unique_rows}</td><td className={td}>{r.duplicates_removed}</td></tr>)}</tbody></table>
+          <div className="overflow-x-auto"><table className="w-full"><thead><tr>{["Table", "Source rows", "Unique", "Duplicates removed"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+            <tbody>{imp.map((r) => <tr key={r.table_name} className="border-t border-slate-100 dark:border-slate-800"><td className={td}>{r.table_name}</td><td className={td}>{r.source_rows}</td><td className={td}>{r.unique_rows}</td><td className={td}>{r.duplicates_removed}</td></tr>)}</tbody></table></div>
         </Card>
         <Card title="Metric rules">
           <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600 dark:text-slate-300">

@@ -1,4 +1,5 @@
 "use client";
+import DatePicker from "./DatePicker";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
@@ -42,7 +43,7 @@ export default function CampaignManager({ camps, team }: { camps: Camp[]; team: 
           </select>
           <input className={`${input} md:col-span-2`} placeholder="Objective" value={nc.objective ?? ""} onChange={(e) => setNc({ ...nc, objective: e.target.value })} />
           <input className={input} type="number" placeholder="Budget ₹" value={nc.budget_inr ?? ""} onChange={(e) => setNc({ ...nc, budget_inr: Number(e.target.value) })} />
-          <div className="flex gap-2"><input className={`${input} w-full`} type="date" value={nc.planned_end_at ?? ""} onChange={(e) => setNc({ ...nc, planned_end_at: e.target.value })} /><button className={btn} onClick={create}>Create</button></div>
+          <div className="flex gap-2"><DatePicker value={nc.planned_end_at ?? ""} onChange={(v) => setNc({ ...nc, planned_end_at: v })} min="2025-01-15" max="2026-12-31" initial="2025-04-01" placeholder="End date" /><button className={btn} onClick={create}>Create</button></div>
         </div>
       )}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">

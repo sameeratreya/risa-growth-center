@@ -1,5 +1,8 @@
 "use client";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import DatePicker from "./DatePicker";
+
+const MARKS = { "2025-03-15": "Revised plan takes effect", "2025-04-12": "Fest day 1", "2025-04-13": "Fest day 2" };
 
 const PRESETS = [
   { label: "Latest", value: "" },
@@ -18,8 +21,7 @@ export default function AsOfPicker() {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <span className="text-slate-500">Data as of</span>
-      <input type="date" min="2025-01-15" max="2026-12-31" value={asOf} onChange={(e) => go(e.target.value)}
-        className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-950" />
+      <DatePicker value={asOf} onChange={go} min="2025-01-15" max="2025-04-20" placeholder="Latest" marks={MARKS} />
       <div className="flex flex-wrap gap-1">
         {PRESETS.map((p) => (
           <button key={p.label} onClick={() => go(p.value)}

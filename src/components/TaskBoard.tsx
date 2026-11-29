@@ -1,4 +1,5 @@
 "use client";
+import DatePicker from "./DatePicker";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
@@ -23,7 +24,7 @@ export default function TaskBoard({ tasks, lookups }: { tasks: T[]; lookups: L }
         <input className={`${input} md:col-span-2`} placeholder="New task title" value={nt.title ?? ""} onChange={(e) => setNt({ ...nt, title: e.target.value })} />
         <select className={input} value={nt.owner_id ?? ""} onChange={(e) => setNt({ ...nt, owner_id: e.target.value })}><option value="">Owner…</option>{lookups.team.map((t) => <option key={t.owner_id} value={t.owner_id}>{t.owner_name}</option>)}</select>
         <select className={input} value={nt.sponsor_campaign_id ?? ""} onChange={(e) => setNt({ ...nt, sponsor_campaign_id: e.target.value })}><option value="">Campaign…</option>{lookups.campaigns.map((t) => <option key={t.sponsor_campaign_id} value={t.sponsor_campaign_id}>{t.campaign_name}</option>)}</select>
-        <input className={input} type="date" value={nt.due_date ?? ""} onChange={(e) => setNt({ ...nt, due_date: e.target.value })} />
+        <DatePicker value={nt.due_date ?? ""} onChange={(v) => setNt({ ...nt, due_date: v })} min="2025-01-15" max="2026-12-31" initial="2025-04-01" placeholder="Due date" />
         <div className="flex gap-2">
           <select className={input} value={nt.priority} onChange={(e) => setNt({ ...nt, priority: e.target.value })}>{["high", "medium", "low"].map((p) => <option key={p}>{p}</option>)}</select>
           <button className={btn} onClick={() => run(api("/api/tasks", "POST", nt).then(() => setNt({ priority: "medium", status: "todo" })))}>Add</button>
@@ -57,7 +58,7 @@ export default function TaskBoard({ tasks, lookups }: { tasks: T[]; lookups: L }
                     <select className={`${input} text-xs`} value={t.owner_id ?? ""} onChange={(e) => run(api("/api/tasks", "PATCH", { task_id: t.task_id, owner_id: e.target.value }))}>
                       <option value="">Unassigned</option>{lookups.team.map((m) => <option key={m.owner_id} value={m.owner_id}>{m.owner_name}</option>)}
                     </select>
-                    <input type="date" className={`${input} text-xs`} value={t.due_date ?? ""} onChange={(e) => run(api("/api/tasks", "PATCH", { task_id: t.task_id, due_date: e.target.value }))} />
+                    <DatePicker value={t.due_date ?? ""} placeholder="Due date" min="2025-01-15" max="2026-12-31" initial="2025-04-01" onChange={(v) => run(api("/api/tasks", "PATCH", { task_id: t.task_id, due_date: v || null }))} />
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {COLS.filter(([c]) => c !== k).map(([c, l]) => <button key={c} className={`${btnGhost} px-2 py-0.5 text-xs`} onClick={() => run(api("/api/tasks", "PATCH", { task_id: t.task_id, status: c }))}>→ {l}</button>)}
