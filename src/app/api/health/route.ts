@@ -12,6 +12,8 @@ export async function GET(req: Request) {
   const out: Record<string, unknown> = {
     has_DATABASE_URL: !!process.env.DATABASE_URL,
     database_host: process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL.replace(/^postgres(ql)?:/, "http:")).host : null,
+    has_ANTHROPIC_API_KEY: !!process.env.ANTHROPIC_API_KEY,
+    CLAUDE_MODEL: process.env.CLAUDE_MODEL ?? "(default claude-opus-5-5)",
     has_GEMINI_API_KEY: !!process.env.GEMINI_API_KEY,
     GEMINI_MODEL: process.env.GEMINI_MODEL ?? "(default gemini-3.8-flash)",
   };
@@ -58,6 +60,18 @@ export async function GET(req: Request) {
       catch (e) { res[m] = `${Date.now() - s}ms ERROR ${e instanceof Error ? e.message.slice(0, 150) : e}`; }
     }
     out.ping = res;
+  }
+  if (new URL(req.url).searchParams.has("claude") && process.env.ANTHROPIC_API_KEY) {
+    const { default: Anthropic } = await import("@anthropic-ai/sdk");
+    const s = Date.now();
+    try {
+      const r = await new Anthropic({ timeout: 60_000 }).messages.create({
+        model: process.env.CLAUDE_MODEL || "claude-opus-5-5", max_tokens: 200,
+        output_config: { effort: "low" }, messages: [{ role: "user", content: "Reply with the word OK." }],
+      });
+      const t = r.content.find((b) => b.type === "text");
+      out.claude_ping = `${Date.now() - s}ms ${r.model} ${t && t.type === "text" ? t.text.slice(0, 20) : r.stop_reason}`;
+    } catch (e) { out.claude_ping = `${Date.now() - s}ms ERROR ${e instanceof Error ? e.message.slice(0, 200) : e}`; }
   }
   out.ms = Date.now() - t0;
   return NextResponse.json(out, { headers: { "cache-control": "no-store" } });

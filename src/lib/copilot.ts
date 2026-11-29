@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI, Type, type Content, type FunctionDeclaration, type Part } from "@google/genai";
 import { sql, ensureDb } from "./db";
 import { getOverview, getCampaignPerformance, getPipeline, getTrend, getOwners, getTasks, RULES } from "./metrics";
@@ -148,8 +149,89 @@ async function runTool(name: string, a: Record<string, any>, proposals: Proposal
 export type ChatMsg = { role: "user" | "assistant"; content: string };
 export type Trace = { tool: string; args: Record<string, unknown>; ok: boolean; error?: string };
 
-export async function chat(history: ChatMsg[]) {
+export type ChatResult = { reply: string; proposals: Proposal[]; trace: Trace[]; model: string };
+
+/** Claude first when ANTHROPIC_API_KEY is set; Gemini is the backup. */
+export async function chat(history: ChatMsg[]): Promise<ChatResult> {
   await ensureDb();
+  if (process.env.ANTHROPIC_API_KEY) {
+    try {
+      return await chatClaude(history);
+    } catch (e) {
+      if (!process.env.GEMINI_API_KEY) throw e;
+      console.error("Claude failed, falling back to Gemini:", e);
+      const r = await chatGemini(history);
+      return { ...r, model: `${r.model} (backup; Claude error: ${(e instanceof Error ? e.message : String(e)).slice(0, 120)})` };
+    }
+  }
+  return chatGemini(history);
+}
+
+// Gemini declarations use upper-case types ("STRING"); JSON Schema wants lower-case.
+function toJsonSchema(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(toJsonSchema);
+  if (v && typeof v === "object") {
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "type" && typeof x === "string" ? x.toLowerCase() : toJsonSchema(x)]));
+  }
+  return v;
+}
+const CLAUDE_TOOLS: Anthropic.Tool[] = TOOLS.map((t) => ({
+  name: t.name!,
+  description: t.description ?? "",
+  input_schema: (toJsonSchema(t.parameters) ?? { type: "object", properties: {} }) as Anthropic.Tool.InputSchema,
+}));
+
+async function chatClaude(history: ChatMsg[]): Promise<ChatResult> {
+  const model = process.env.CLAUDE_MODEL || "claude-opus-5-5";
+  const effort = (process.env.CLAUDE_EFFORT || "low") as "low" | "medium" | "high";
+  const client = new Anthropic({ timeout: 90_000, maxRetries: 2 });
+  const today = new Date().toISOString().slice(0, 10);
+  // The API needs the conversation to start with a user turn.
+  const trimmed = history.slice(-20);
+  while (trimmed.length && trimmed[0].role !== "user") trimmed.shift();
+  const messages: Anthropic.MessageParam[] = trimmed.map((m) => ({ role: m.role, content: m.content }));
+  const proposals: Proposal[] = [];
+  const trace: Trace[] = [];
+  for (let step = 0; step < 10; step++) {
+    const res = await client.messages.create({
+      model,
+      max_tokens: 8000,
+      thinking: { type: "adaptive" },
+      output_config: { effort },
+      system: [{ type: "text", text: systemPrompt(today), cache_control: { type: "ephemeral" } }],
+      tools: CLAUDE_TOOLS,
+      messages,
+    });
+    const text = res.content.filter((b): b is Anthropic.TextBlock => b.type === "text").map((b) => b.text).join("\n").trim();
+    if (res.stop_reason === "refusal") {
+      return { reply: text || "I can't help with that request.", proposals, trace, model: res.model };
+    }
+    const calls = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    if (res.stop_reason !== "tool_use" || !calls.length) {
+      if (res.stop_reason === "max_tokens" && !text) throw new Error("Claude ran out of output tokens");
+      return { reply: text || "(no answer)", proposals, trace, model: res.model };
+    }
+    // Keep the full assistant turn (thinking blocks included) for the next request.
+    messages.push({ role: "assistant", content: res.content });
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const c of calls) {
+      const args = (c.input ?? {}) as Record<string, unknown>;
+      try {
+        const out = compact(await runTool(c.name, args, proposals));
+        trace.push({ tool: c.name, args, ok: true });
+        results.push({ type: "tool_result", tool_use_id: c.id, content: JSON.stringify(out) });
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        trace.push({ tool: c.name, args, ok: false, error });
+        results.push({ type: "tool_result", tool_use_id: c.id, is_error: true, content: error });
+      }
+    }
+    messages.push({ role: "user", content: results });
+  }
+  return { reply: "I needed too many steps to answer that. Could you narrow the question?", proposals, trace, model };
+}
+
+async function chatGemini(history: ChatMsg[]): Promise<ChatResult> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not configured on the server.");
   const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
