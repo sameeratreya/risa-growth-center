@@ -141,6 +141,7 @@ export async function getOverview(asOf?: string | null) {
     value: {
       confirmed_inr: confirmedValue, confirmed_cash_inr: confirmedCash, confirmed_in_kind_inr: confirmedValue - confirmedCash,
       open_pipeline_inr: open.reduce((a, o) => a + n(o.proposed_value_inr), 0),
+      open_deal_count: open.length,
       lost_or_withdrawn_inr: opps.filter((o) => ["lost", "withdrawn"].includes(o.stage)).reduce((a, o) => a + n(o.proposed_value_inr), 0),
     },
     vs_target: target && {
@@ -149,7 +150,12 @@ export async function getOverview(asOf?: string | null) {
       qualified_pct: ratio(qualified, target.qualified_brands_goal),
       confirmed_pct: ratio(confirmed.length, target.confirmed_partnerships_goal),
     },
-    timing: { event_starts_at: ev.event_starts_at, days_to_event: daysToEvent, event_started: eventOver },
+    timing: {
+      event_starts_at: ev.event_starts_at, days_to_event: daysToEvent, event_started: eventOver,
+      note: eventOver
+        ? `Snapshot is ${-daysToEvent} days after the event started (12–13 Apr 2025). The campaign is over: open deals did not close in time and cannot count toward the goal.`
+        : `${daysToEvent} days remain before the event starts on 12 Apr 2025.`,
+    },
     projection: {
       method: eventOver
         ? "The event has started, so open opportunities can no longer close before it: projection equals confirmed."
