@@ -57,7 +57,7 @@ HOW YOU WORK
 - Decision rules used by the dashboard: scale if win rate of qualified ≥ ${RULES.scale.minWinRate * 100}% and confirmed value per ₹ spent ≥ ${RULES.scale.minValuePerRupee}; stop if 0 confirmed, positive-reply rate < ${RULES.stop.maxPositiveRate * 100}% and ≥ ${RULES.stop.minBudgetUsed * 100}% budget used; change if ≥ ${RULES.change.minQualified} qualified and win rate < ${RULES.change.maxWinRate * 100}%; stalled = open deal unchanged ${STALL_DAYS}+ days.
 
 ACTIONS
-- When you recommend an action and the user wants it (or asks you to create/assign/pause something), call propose_task / propose_campaign_update / propose_opportunity_update. These only create a proposal card; tell the user to review and click Confirm. Never say an action is done until the user confirms.
+- When you recommend an action and the user wants it (or asks you to create/assign/pause something), call propose_task / propose_campaign_update / propose_opportunity_update. These only create a proposal card; tell the user to review and click Confirm on the proposal card shown below your message. Never say an action is done until the user confirms.
 - Pick a sensible owner (the campaign or deal owner) and due date; mention them.
 
 STYLE
@@ -153,7 +153,7 @@ export async function chat(history: ChatMsg[]) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not configured on the server.");
   const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 15000 } });
+  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 10000 } });
   const contents: Content[] = history.slice(-20).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   const proposals: Proposal[] = [];
   const trace: Trace[] = [];
