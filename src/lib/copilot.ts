@@ -50,6 +50,8 @@ HOW YOU WORK
 - Do arithmetic carefully from tool outputs and show the formula briefly for derived numbers (e.g. "8/8 = 100%").
 - Distinguish EVIDENCE (from data) from ASSUMPTION/INFERENCE. Label clearly: budgets & spend are SIMULATED unless budget_is_simulated=false; campaign attribution is observational (originating campaign), not causal; confirmed value is reported value, not cash received; activations are associations, not uplift.
 - If the data cannot answer (e.g. bank receipts, attendee counts, why a brand declined beyond the recorded reason, competitor data, anything after the data), say so plainly, explain what data would be needed, and offer the closest answer the data does support.
+- For "best/worst/top" questions use the pre-computed rankings in tool output; do not re-sort numbers yourself.
+- Explanations of WHY something happened that are not recorded in the data (e.g. motives, ghosting, pricing) must be labelled "Hypothesis (not in data)" and paired with what data would confirm it.
 - If a question is ambiguous (which date, which metric), state the interpretation you used.
 - Definitions: funnel stages count unique brands; qualified = latest qualification_status 'qualified'; confirmed = latest opportunity stage 'partner_confirmed'; targets = version in effect at the cutoff. Duplicated import rows are already removed.
 - Decision rules used by the dashboard: scale if win rate of qualified ≥ ${RULES.scale.minWinRate * 100}% and confirmed value per ₹ spent ≥ ${RULES.scale.minValuePerRupee}; stop if 0 confirmed, positive-reply rate < ${RULES.stop.maxPositiveRate * 100}% and ≥ ${RULES.stop.minBudgetUsed * 100}% budget used; change if ≥ ${RULES.change.minQualified} qualified and win rate < ${RULES.change.maxWinRate * 100}%; stalled = open deal unchanged ${STALL_DAYS}+ days.
@@ -85,7 +87,22 @@ async function runTool(name: string, a: Record<string, any>, proposals: Proposal
     case "get_overview": return getOverview(asOf);
     case "get_campaign_performance": {
       const c = await getCampaignPerformance(asOf);
-      return a.campaign_id ? c.filter((x) => x.sponsor_campaign_id === a.campaign_id) : c;
+      if (a.campaign_id) return c.filter((x) => x.sponsor_campaign_id === a.campaign_id);
+      // Pre-computed rankings so answers don't depend on the model sorting numbers correctly.
+      const rank = (label: string, get: (x: (typeof c)[number]) => number | null, fmt: (x: (typeof c)[number]) => string) =>
+        ({ metric: label, ranked_best_first: [...c].filter((x) => get(x) !== null).sort((p, q) => (get(q) ?? 0) - (get(p) ?? 0)).map((x) => `${x.campaign_name} (${x.sponsor_campaign_id}): ${fmt(x)}`) });
+      const pc = (v: number | null) => (v === null ? "n/a" : `${Math.round(v * 1000) / 10}%`);
+      return {
+        rankings: [
+          rank("win rate of qualified = confirmed / qualified", (x) => x.rates.win_rate_of_qualified, (x) => `${x.confirmed}/${x.qualified} = ${pc(x.rates.win_rate_of_qualified)}`),
+          rank("confirmed partners", (x) => x.confirmed, (x) => `${x.confirmed}`),
+          rank("confirmed value INR", (x) => x.confirmed_value_inr, (x) => `₹${x.confirmed_value_inr}`),
+          rank("positive reply rate = positive brands / brands reached", (x) => x.rates.positive_rate, (x) => `${x.positive}/${x.brands_reached} = ${pc(x.rates.positive_rate)}`),
+          rank("qualification rate = qualified / brands reached", (x) => x.rates.qualification_rate, (x) => `${x.qualified}/${x.brands_reached} = ${pc(x.rates.qualification_rate)}`),
+          rank("confirmed value per ₹ spent (SIMULATED spend)", (x) => x.unit_economics_simulated.value_per_rupee_spent, (x) => `${x.unit_economics_simulated.value_per_rupee_spent}`),
+        ],
+        campaigns: c,
+      };
     }
     case "get_pipeline": {
       let p = await getPipeline(asOf);
@@ -141,10 +158,10 @@ export async function chat(history: ChatMsg[]) {
   const proposals: Proposal[] = [];
   const trace: Trace[] = [];
   const today = new Date().toISOString().slice(0, 10);
-  const fallbacks = [model, "gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash"].filter((m, i, a) => a.indexOf(m) === i);
+  const fallbacks = [model, "gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"].filter((m, i, a) => a.indexOf(m) === i);
   // Start from the model that last worked (Google's flash models are often overloaded).
   const g = globalThis as unknown as { __goodModel?: { name: string; at: number } };
-  let activeModel = g.__goodModel && Date.now() - g.__goodModel.at < 10 * 60_000 && fallbacks.includes(g.__goodModel.name) ? g.__goodModel.name : model;
+  let activeModel = g.__goodModel && Date.now() - g.__goodModel.at < 3 * 60_000 && fallbacks.includes(g.__goodModel.name) ? g.__goodModel.name : model;
   const errors: string[] = [];
   const generate = async () => {
     for (;;) {
