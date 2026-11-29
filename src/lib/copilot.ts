@@ -136,22 +136,26 @@ export async function chat(history: ChatMsg[]) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not configured on the server.");
   const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 25000 } });
+  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 15000 } });
   const contents: Content[] = history.slice(-20).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   const proposals: Proposal[] = [];
   const trace: Trace[] = [];
   const today = new Date().toISOString().slice(0, 10);
-  let activeModel = model;
-  const fallbacks = [model, "gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-flash"].filter((m, i, a) => a.indexOf(m) === i);
+  const fallbacks = [model, "gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.1-flash-lite", "gemini-3.5-flash"].filter((m, i, a) => a.indexOf(m) === i);
+  // Start from the model that last worked (Google's flash models are often overloaded).
+  const g = globalThis as unknown as { __goodModel?: { name: string; at: number } };
+  let activeModel = g.__goodModel && Date.now() - g.__goodModel.at < 10 * 60_000 && fallbacks.includes(g.__goodModel.name) ? g.__goodModel.name : model;
   let retries = 0;
   const errors: string[] = [];
   const generate = async () => {
     for (;;) {
       try {
-        return await ai.models.generateContent({
+        const r = await ai.models.generateContent({
           model: activeModel, contents,
           config: { systemInstruction: systemPrompt(today), tools: [{ functionDeclarations: TOOLS }], temperature: 0.2 },
         });
+        g.__goodModel = { name: activeModel, at: Date.now() };
+        return r;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const next = fallbacks[fallbacks.indexOf(activeModel) + 1];
