@@ -1,65 +1,80 @@
-import Image from "next/image";
+import Link from "next/link";
+import { getOverview, getCampaignPerformance, getPipeline, getTrend } from "@/lib/metrics";
+import { buildInsights } from "@/lib/insights";
+import { Card, Kpi, Progress, PageHeader, Badge, th, td, SimTag } from "@/components/ui";
+import { FunnelChart, TrendChart, CampaignBars } from "@/components/Charts";
+import { inr, pct, VERDICT_STYLE } from "@/lib/format";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function Overview({ searchParams }: { searchParams: Promise<{ asOf?: string }> }) {
+  const { asOf } = await searchParams;
+  const [o, camps, pipe, trend] = await Promise.all([getOverview(asOf), getCampaignPerformance(asOf), getPipeline(asOf), getTrend()]);
+  const f = o.funnel;
+  const funnel = [
+    ["Prospect brands", f.prospects], ["Reached", f.reached], ["Responded", f.responded], ["Positive reply", f.positive],
+    ["Meeting held", f.meetings], ["Qualified", f.qualified], ["Opportunity", f.opportunities], ["Proposal or later", f.proposal_or_later], ["Confirmed", f.confirmed],
+  ].map(([stage, value], i, arr) => ({ stage: String(stage), value: Number(value), conv: i === 0 ? String(value) : `${value} · ${pct(Number(value) / Number(arr[i - 1][1]))}` }));
+  const insights = buildInsights(o, camps, pipe);
+  const t = o.target;
+  const trendData = asOf ? trend.filter((r) => r.day <= asOf) : trend;
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="space-y-4">
+      <PageHeader title="Sponsorship overview">
+        <span className="text-xs text-slate-500">{t ? `Targets: ${t.target_version}` : "No target in effect"}{t && !t.in_effect ? " (not yet in effect)" : ""}</span>
+      </PageHeader>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <Kpi label="Qualified brands" value={<>{f.qualified}<span className="text-sm text-slate-400"> / {t?.qualified_brands_goal ?? "–"}</span></>}
+          tone={t && f.qualified >= t.qualified_brands_goal ? "good" : "warn"} sub={<Progress value={f.qualified} goal={t?.qualified_brands_goal ?? 0} />} />
+        <Kpi label="Confirmed partners" value={<>{f.confirmed}<span className="text-sm text-slate-400"> / {t?.confirmed_partnerships_goal ?? "–"}</span></>}
+          tone={t && f.confirmed >= t.confirmed_partnerships_goal ? "good" : "bad"} sub={<Progress value={f.confirmed} goal={t?.confirmed_partnerships_goal ?? 0} />} />
+        <Kpi label="Confirmed value" value={inr(o.value.confirmed_inr)} sub={`${inr(o.value.confirmed_cash_inr)} cash · ${inr(o.value.confirmed_in_kind_inr)} in-kind`} />
+        <Kpi label="Open pipeline" value={inr(o.value.open_pipeline_inr)} sub={`${pipe.filter((p) => ["prospecting", "contacted", "proposal_sent", "negotiating"].includes(p.stage)).length} open deals`} />
+        <Kpi label="Projected partners" value={o.projection.projected_confirmed} sub={`${inr(o.projection.projected_value_inr)} projected value`} tone={t && o.projection.projected_confirmed >= t.confirmed_partnerships_goal ? "good" : "warn"} />
+        <Kpi label={o.timing.event_started ? "Event" : "Days to event"} value={o.timing.event_started ? "Started" : o.timing.days_to_event} sub="12–13 Apr 2025" />
+      </div>
+
+      <Card title="What needs attention" subtitle="Rule-based diagnostics on live data">
+        <ul className="grid gap-2 md:grid-cols-2">
+          {insights.map((i, k) => (
+            <li key={k} className={`rounded-lg border-l-4 bg-slate-50 p-2 text-sm dark:bg-slate-800/50 ${i.tone === "good" ? "border-emerald-500" : i.tone === "bad" ? "border-rose-500" : "border-amber-500"}`}>
+              <div className="font-medium">{i.title}</div><div className="text-xs text-slate-500">{i.detail}</div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Sponsor funnel" subtitle="Unique brands until Qualified, then opportunities. Label shows step conversion.">
+          <FunnelChart data={funnel} />
+        </Card>
+        <Card title="Progress vs target" subtitle="Weekly snapshots, latest version per brand/opportunity">
+          <TrendChart data={trendData.map((r) => ({ ...r, qualified: Number(r.qualified), confirmed: Number(r.confirmed) }))} />
+        </Card>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card title="Effort vs outcome by campaign" className="lg:col-span-2">
+          <CampaignBars data={camps.map((c) => ({ name: c.campaign_name.replace(/ (Email|Introductions|LinkedIn|Form|Referrals|Revival)$/, ""), attempts: c.root_attempts, qualified: c.qualified, confirmed: c.confirmed }))} />
+        </Card>
+        <Card title="Campaign scoreboard" subtitle={<>Verdicts from explicit thresholds (see Data & rules). Spend is simulated<SimTag /></>} className="lg:col-span-3"
+          right={<Link href={`/campaigns${asOf ? `?asOf=${asOf}` : ""}`} className="text-xs text-indigo-600">Manage →</Link>}>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead><tr><th className={th}>Campaign</th><th className={th}>Reached</th><th className={th}>Qualified</th><th className={th}>Confirmed</th><th className={th}>Win rate</th><th className={th}>Value</th><th className={th}>Verdict</th></tr></thead>
+              <tbody>
+                {camps.map((c) => (
+                  <tr key={c.sponsor_campaign_id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className={td}>{c.campaign_name}</td><td className={td}>{c.brands_reached}</td><td className={td}>{c.qualified}</td>
+                    <td className={td}>{c.confirmed}</td><td className={td}>{pct(c.rates.win_rate_of_qualified)}</td><td className={td}>{inr(c.confirmed_value_inr)}</td>
+                    <td className={td} title={c.verdict.reason}><Badge className={VERDICT_STYLE[c.verdict.action]}>{c.verdict.action.replace("_", " ")}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }
