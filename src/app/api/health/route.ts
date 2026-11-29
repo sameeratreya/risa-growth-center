@@ -35,6 +35,18 @@ export async function GET(req: Request) {
     }
     out.steps = steps;
   }
+  if (new URL(req.url).searchParams.has("models") && process.env.GEMINI_API_KEY) {
+    try {
+      const { GoogleGenAI } = await import("@google/genai");
+      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+      const names: string[] = [];
+      const pager = await ai.models.list({ config: { pageSize: 100 } });
+      for await (const m of pager) {
+        if ((m.supportedActions ?? []).includes("generateContent") && /flash|pro/.test(m.name ?? "")) names.push(String(m.name).replace("models/", ""));
+      }
+      out.gemini_models = names;
+    } catch (e) { out.gemini_models_error = e instanceof Error ? e.message.slice(0, 300) : String(e); }
+  }
   out.ms = Date.now() - t0;
   return NextResponse.json(out, { headers: { "cache-control": "no-store" } });
 }

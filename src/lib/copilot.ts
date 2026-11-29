@@ -144,6 +144,7 @@ export async function chat(history: ChatMsg[]) {
   let activeModel = model;
   const fallbacks = [model, "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"].filter((m, i, a) => a.indexOf(m) === i);
   let retries = 0;
+  const errors: string[] = [];
   const generate = async () => {
     for (;;) {
       try {
@@ -154,10 +155,11 @@ export async function chat(history: ChatMsg[]) {
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         const next = fallbacks[fallbacks.indexOf(activeModel) + 1];
+        errors.push(`${activeModel}: ${msg.slice(0, 160)}`);
         const busy = /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|high demand/i.test(msg);
         if (busy && retries < 1) { retries++; await new Promise((r) => setTimeout(r, 1500)); continue; }
         if (next && (busy || /not found|not supported|404/i.test(msg))) { activeModel = next; retries = 0; continue; }
-        throw new Error(`Gemini API error (model ${activeModel}): ${msg.slice(0, 400)}`);
+        throw new Error(`Gemini API error. Tried: ${errors.join(" | ")}`);
       }
     }
   };
