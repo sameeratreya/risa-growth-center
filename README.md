@@ -6,7 +6,7 @@ The command center for the CampusFest 2025 sponsorship campaign (RISA Labs Growt
 - **Diagnose:** campaign scoreboard, rule-based "what needs attention" panel, stalled deals, owner workload.
 - **Decide:** explicit scale / change / stop thresholds per campaign (see *Data & rules*).
 - **Execute:** create and edit campaigns, budgets, owners, opportunity stages, brand qualification and tasks. Every change writes a new dated history version and immediately updates the analytics. There is an audit log, and a one-click reset to the original dataset.
-- **AI Growth Analyst:** Claude (claude-opus-5-5, with Gemini as an automatic backup) with tool use over the live database (overview, campaigns, pipeline, trend, owners, tasks, plus a guarded read-only SQL tool). It cites the look-ups it used, separates evidence from assumptions, says when the data can't answer, and proposes tasks or changes that only apply after you click **Confirm**.
+- **AI Growth Analyst:** Claude (claude-sonnet-5-5, with Gemini as an automatic backup) with tool use over the live database (overview, campaigns, pipeline, trend, owners, tasks, plus a guarded read-only SQL tool). It cites the look-ups it used, separates evidence from assumptions, says when the data can't answer, and proposes tasks or changes that only apply after you click **Confirm**.
 
 ## Data handling
 Built from `Sponsor Dataset.xlsx`. `db/seed.sql` is generated from it. Following the dataset's own guidance:

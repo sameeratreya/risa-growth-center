@@ -13,7 +13,7 @@ export async function GET(req: Request) {
     has_DATABASE_URL: !!process.env.DATABASE_URL,
     database_host: process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL.replace(/^postgres(ql)?:/, "http:")).host : null,
     has_ANTHROPIC_API_KEY: !!process.env.ANTHROPIC_API_KEY,
-    CLAUDE_MODEL: process.env.CLAUDE_MODEL ?? "(default claude-opus-5-5)",
+    CLAUDE_MODEL: process.env.CLAUDE_MODEL ?? "(default claude-sonnet-5-5)",
     has_GEMINI_API_KEY: !!process.env.GEMINI_API_KEY,
     GEMINI_MODEL: process.env.GEMINI_MODEL ?? "(default gemini-3.8-flash)",
   };
@@ -66,7 +66,7 @@ export async function GET(req: Request) {
     const s = Date.now();
     try {
       const r = await new Anthropic({ timeout: 60_000 }).messages.create({
-        model: process.env.CLAUDE_MODEL || "claude-opus-5-5", max_tokens: 200,
+        model: process.env.CLAUDE_MODEL || "claude-sonnet-5-5", max_tokens: 200,
         output_config: { effort: "low" }, messages: [{ role: "user", content: "Reply with the word OK." }],
       });
       const t = r.content.find((b) => b.type === "text");

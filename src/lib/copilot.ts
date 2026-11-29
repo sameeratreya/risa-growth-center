@@ -182,7 +182,7 @@ const CLAUDE_TOOLS: Anthropic.Tool[] = TOOLS.map((t) => ({
 }));
 
 async function chatClaude(history: ChatMsg[]): Promise<ChatResult> {
-  const model = process.env.CLAUDE_MODEL || "claude-opus-5-5";
+  const model = process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
   const effort = (process.env.CLAUDE_EFFORT || "low") as "low" | "medium" | "high";
   const client = new Anthropic({ timeout: 90_000, maxRetries: 2 });
   const today = new Date().toISOString().slice(0, 10);
