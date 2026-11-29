@@ -3,7 +3,12 @@ import { sql, ensureDb } from "@/lib/db";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET() {
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`timed out after ${ms}ms`)), ms))]);
+}
+
+export async function GET(req: Request) {
+  const deep = new URL(req.url).searchParams.has("deep");
   const out: Record<string, unknown> = {
     has_DATABASE_URL: !!process.env.DATABASE_URL,
     database_host: process.env.DATABASE_URL ? new URL(process.env.DATABASE_URL.replace(/^postgres(ql)?:/, "http:")).host : null,
@@ -19,6 +24,16 @@ export async function GET() {
     out.db_data = r;
   } catch (e) {
     out.db_error = e instanceof Error ? e.message : String(e);
+  }
+  if (deep && !out.db_error) {
+    const m = await import("@/lib/metrics");
+    const steps: Record<string, string> = {};
+    for (const [name, fn] of [["overview", () => m.getOverview(null)], ["campaigns", () => m.getCampaignPerformance(null)], ["pipeline", () => m.getPipeline(null)], ["trend", () => m.getTrend()]] as const) {
+      const s = Date.now();
+      try { await withTimeout((fn as () => Promise<unknown>)(), 8000); steps[name] = `${Date.now() - s}ms`; }
+      catch (e) { steps[name] = `ERROR ${e instanceof Error ? e.message : e}`; }
+    }
+    out.steps = steps;
   }
   out.ms = Date.now() - t0;
   return NextResponse.json(out, { headers: { "cache-control": "no-store" } });
