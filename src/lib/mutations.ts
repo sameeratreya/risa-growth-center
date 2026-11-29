@@ -82,16 +82,37 @@ export async function updateCampaign(id: string, c: CampaignInput, actor = "team
   const [cur] = await sql`select * from campaigns where sponsor_campaign_id=${id}`;
   if (!cur) throw new Error(`campaign ${id} not found`);
   const budgetChanged = (c.budget_inr !== undefined && Number(c.budget_inr) !== Number(cur.budget_inr)) || (c.spend_inr !== undefined && Number(c.spend_inr) !== Number(cur.spend_inr));
+  if (c.campaign_name !== undefined && !c.campaign_name.trim()) throw new Error("Campaign name can't be empty");
   const [row] = await sql`update campaigns set
-      campaign_name=${c.campaign_name ?? cur.campaign_name}, status=${oneOf(c.status, CAMPAIGN_STATUS, "status") ?? cur.status},
+      campaign_name=${c.campaign_name?.trim() || cur.campaign_name}, status=${oneOf(c.status, CAMPAIGN_STATUS, "status") ?? cur.status},
       owner_id=${c.owner_id === undefined ? cur.owner_id : (blank(c.owner_id) as string)},
       budget_inr=${c.budget_inr === undefined ? cur.budget_inr : Number(c.budget_inr)},
       spend_inr=${c.spend_inr === undefined ? cur.spend_inr : Number(c.spend_inr)},
       budget_is_simulated=${budgetChanged ? false : cur.budget_is_simulated},
-      objective=${c.objective ?? cur.objective}, audience=${c.audience ?? cur.audience}
+      objective=${c.objective === undefined ? cur.objective : (blank(c.objective) as string)},
+      audience=${c.audience === undefined ? cur.audience : (blank(c.audience) as string)},
+      channel=${c.channel?.trim() || cur.channel},
+      planned_start_at=${c.planned_start_at === undefined ? cur.planned_start_at : (blank(c.planned_start_at) as string)},
+      planned_end_at=${c.planned_end_at === undefined ? cur.planned_end_at : (blank(c.planned_end_at) as string)}
     where sponsor_campaign_id=${id} returning *`;
   await logActivity(actor, "update", "campaign", id, c);
   return row;
+}
+
+/** Deletes a campaign. Refused if outreach, qualification or opportunity records point to it (stop it instead), so analytics never lose history. Linked tasks are kept and unlinked. */
+export async function deleteCampaign(id: string, actor = "team") {
+  await ensureDb();
+  const [cur] = await sql`select * from campaigns where sponsor_campaign_id=${id}`;
+  if (!cur) throw new Error(`campaign ${id} not found`);
+  const [n] = await sql`select (select count(*) from interactions where sponsor_campaign_id=${id}) as interactions,
+    (select count(*) from brand_qualification where sponsor_campaign_id=${id}) as qualifications,
+    (select count(*) from opportunities where sponsor_campaign_id=${id}) as opportunities`;
+  const linked = Number(n.interactions) + Number(n.qualifications) + Number(n.opportunities);
+  if (linked > 0) throw new Error(`${cur.campaign_name} has ${n.interactions} outreach, ${n.qualifications} qualification and ${n.opportunities} opportunity records from the dataset, so deleting it would rewrite history. Set its status to stopped instead.`);
+  const [{ count }] = await sql`with u as (update tasks set sponsor_campaign_id=null where sponsor_campaign_id=${id} returning 1) select count(*) from u`;
+  await sql`delete from campaigns where sponsor_campaign_id=${id}`;
+  await logActivity(actor, "delete", "campaign", id, { campaign_name: cur.campaign_name, unlinked_tasks: Number(count) });
+  return { deleted: id };
 }
 
 /** Records a new full-state opportunity version effective now; history is preserved. */
