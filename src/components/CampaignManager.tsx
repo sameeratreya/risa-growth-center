@@ -49,14 +49,14 @@ export default function CampaignManager({ camps, team }: { camps: Camp[]; team: 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full">
           <thead className="bg-slate-50 dark:bg-slate-800/50"><tr>
-            {["Campaign", "Status", "Owner", "Attempts", "Brands", "Positive", "Meetings", "Qualified", "Opps", "Confirmed", "Value", "Open pipe", "Budget", "Spend", "₹/qualified", "Value/₹", "Verdict", ""].map((h) => <th key={h} className={th}>{h}</th>)}
+            {["Campaign", "Status", "Owner", "Attempts", "Brands", "Positive", "Meetings", "Qualified", "Opps", "Confirmed", "Value", "Open pipe", "Budget", "Spend", "₹/qualified", "Value/₹", "Verdict", ""].map((h, i) => <th key={h} className={`${th} ${i === 0 ? "sticky left-0 z-10 bg-slate-50 dark:bg-slate-800" : ""}`}>{h}</th>)}
           </tr></thead>
           <tbody>
             {camps.map((c) => {
               const ed = editing === c.sponsor_campaign_id;
               return (
                 <tr key={c.sponsor_campaign_id} className="border-t border-slate-100 align-top dark:border-slate-800">
-                  <td className={td}><div className="font-medium">{c.campaign_name}</div><div className="text-xs text-slate-500">{c.sponsor_campaign_id} · {c.channel}{c.source === "app" ? " · new" : ""}</div></td>
+                  <td className={`${td} sticky left-0 z-10 border-r border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900`}><div className="font-medium">{c.campaign_name}</div><div className="text-xs text-slate-500">{c.sponsor_campaign_id} · {c.channel}{c.source === "app" ? " · new" : ""}</div></td>
                   <td className={td}>{ed ? <select className={input} value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>{["planned", "active", "paused", "stopped", "completed"].map((s) => <option key={s}>{s}</option>)}</select> : c.status}</td>
                   <td className={td}>{ed ? <select className={input} value={draft.owner_id ?? ""} onChange={(e) => setDraft({ ...draft, owner_id: e.target.value })}>{team.map((t) => <option key={t.owner_id} value={t.owner_id}>{t.owner_name}</option>)}</select> : c.owner_name}</td>
                   <td className={td}>{c.root_attempts}</td><td className={td}>{c.brands_reached}</td>
@@ -68,11 +68,13 @@ export default function CampaignManager({ camps, team }: { camps: Camp[]; team: 
                   <td className={td}>{ed ? <input className={`${input} w-24`} type="number" value={draft.spend_inr} onChange={(e) => setDraft({ ...draft, spend_inr: Number(e.target.value) })} /> : <>{inr(c.spend_inr)}<div className="text-xs text-slate-400">{pct(c.unit_economics_simulated.budget_used_pct)} used</div></>}</td>
                   <td className={td}>{inr(c.unit_economics_simulated.cost_per_qualified_inr)}</td>
                   <td className={td}>{c.unit_economics_simulated.value_per_rupee_spent ?? "–"}</td>
-                  <td className={`${td} max-w-56 whitespace-normal`}><Badge className={VERDICT_STYLE[c.verdict.action]}>{c.verdict.action.replace("_", " ")}</Badge><div className="mt-1 text-xs text-slate-500">{c.verdict.reason}</div></td>
-                  <td className={td}>
+                  <td className={td}><div className="w-64 whitespace-normal"><Badge className={VERDICT_STYLE[c.verdict.action]}>{c.verdict.action.replace("_", " ")}</Badge><div className="mt-1 text-xs leading-snug text-slate-500">{c.verdict.reason}</div></div></td>
+                  <td className={`${td} w-32`}>
+                    <div className="flex flex-col items-start gap-1">
                     {ed ? <div className="flex gap-1"><button className={btn} onClick={save}>Save</button><button className={btnGhost} onClick={() => setEditing(null)}>×</button></div>
                       : <button className={btnGhost} onClick={() => { setEditing(c.sponsor_campaign_id); setDraft({ sponsor_campaign_id: c.sponsor_campaign_id, status: c.status, owner_id: c.owner_id, budget_inr: c.budget_inr, spend_inr: c.spend_inr }); }}>Edit</button>}
-                    {c.last_activity && <div className="mt-1 text-[10px] text-slate-400">last touch {dateIST(c.last_activity)}</div>}
+                    {c.last_activity && <div className="text-[11px] leading-tight text-slate-400">last touch<br />{dateIST(c.last_activity)}</div>}
+                    </div>
                   </td>
                 </tr>
               );

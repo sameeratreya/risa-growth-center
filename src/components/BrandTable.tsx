@@ -41,7 +41,7 @@ export default function BrandTable({ brands, readOnly }: { brands: B[]; readOnly
                 <td className={td}>{b.industry}</td><td className={td}>{b.owner_name}</td>
                 <td className={td}>{readOnly ? <Badge className={QSTYLE[b.qualification_status] ?? ""}>{b.qualification_status ?? "–"}</Badge> :
                   <select className={`${input} text-xs`} value={b.qualification_status ?? ""} onChange={(e) => change(b, e.target.value)}>{QUAL.map((s) => <option key={s}>{s}</option>)}</select>}</td>
-                <td className={`${td} max-w-xs truncate text-xs text-slate-500`} title={b.reason}>{b.reason}</td>
+                <td className={`${td} text-xs text-slate-500`} title={b.reason ?? undefined}><div className="w-64 truncate">{b.reason}</div></td>
                 <td className={td}>{b.campaign_name}</td><td className={td}>{b.attempts}</td><td className={td}>{b.positive_reply ? "Yes" : "–"}</td>
                 <td className={td}>{b.contacts}</td><td className={td}>{dateIST(b.last_touch)}</td>
               </tr>
