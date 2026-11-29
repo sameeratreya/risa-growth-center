@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { sql, ensureDb } from "@/lib/db";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`timed out after ${ms}ms`)), ms))]);
@@ -46,6 +46,18 @@ export async function GET(req: Request) {
       }
       out.gemini_models = names;
     } catch (e) { out.gemini_models_error = e instanceof Error ? e.message.slice(0, 300) : String(e); }
+  }
+  const ping = new URL(req.url).searchParams.get("ping");
+  if (ping && process.env.GEMINI_API_KEY) {
+    const { GoogleGenAI } = await import("@google/genai");
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { timeout: 30000 } });
+    const res: Record<string, string> = {};
+    for (const m of ping.split(",")) {
+      const s = Date.now();
+      try { const r = await ai.models.generateContent({ model: m, contents: "Reply with the word OK." }); res[m] = `${Date.now() - s}ms ${String(r.text).slice(0, 20)}`; }
+      catch (e) { res[m] = `${Date.now() - s}ms ERROR ${e instanceof Error ? e.message.slice(0, 150) : e}`; }
+    }
+    out.ping = res;
   }
   out.ms = Date.now() - t0;
   return NextResponse.json(out, { headers: { "cache-control": "no-store" } });

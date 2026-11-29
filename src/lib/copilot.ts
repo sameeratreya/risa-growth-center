@@ -136,7 +136,7 @@ export async function chat(history: ChatMsg[]) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY is not configured on the server.");
   const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-  const ai = new GoogleGenAI({ apiKey: key });
+  const ai = new GoogleGenAI({ apiKey: key, httpOptions: { timeout: 25000 } });
   const contents: Content[] = history.slice(-20).map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   const proposals: Proposal[] = [];
   const trace: Trace[] = [];
@@ -156,8 +156,8 @@ export async function chat(history: ChatMsg[]) {
         const msg = e instanceof Error ? e.message : String(e);
         const next = fallbacks[fallbacks.indexOf(activeModel) + 1];
         errors.push(`${activeModel}: ${msg.slice(0, 160)}`);
-        const busy = /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|high demand/i.test(msg);
-        if (busy && retries < 1) { retries++; await new Promise((r) => setTimeout(r, 1500)); continue; }
+        const busy = /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|high demand|timed? ?out|abort/i.test(msg);
+        if (busy && retries < 1 && !/timed? ?out|abort/i.test(msg)) { retries++; await new Promise((r) => setTimeout(r, 1000)); continue; }
         if (next && (busy || /not found|not supported|404/i.test(msg))) { activeModel = next; retries = 0; continue; }
         throw new Error(`Gemini API error. Tried: ${errors.join(" | ")}`);
       }
