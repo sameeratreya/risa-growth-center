@@ -145,7 +145,6 @@ export async function chat(history: ChatMsg[]) {
   // Start from the model that last worked (Google's flash models are often overloaded).
   const g = globalThis as unknown as { __goodModel?: { name: string; at: number } };
   let activeModel = g.__goodModel && Date.now() - g.__goodModel.at < 10 * 60_000 && fallbacks.includes(g.__goodModel.name) ? g.__goodModel.name : model;
-  let retries = 0;
   const errors: string[] = [];
   const generate = async () => {
     for (;;) {
@@ -160,9 +159,9 @@ export async function chat(history: ChatMsg[]) {
         const msg = e instanceof Error ? e.message : String(e);
         const next = fallbacks[fallbacks.indexOf(activeModel) + 1];
         errors.push(`${activeModel}: ${msg.slice(0, 160)}`);
-        const busy = /503|429|UNAVAILABLE|RESOURCE_EXHAUSTED|overloaded|high demand|timed? ?out|abort/i.test(msg);
-        if (busy && retries < 1 && !/timed? ?out|abort/i.test(msg)) { retries++; await new Promise((r) => setTimeout(r, 1000)); continue; }
-        if (next && (busy || /not found|not supported|404/i.test(msg))) { activeModel = next; retries = 0; continue; }
+        // Any model-side failure (overload, deadline, timeout, model not available): move to the next model.
+        const badRequest = /"code":\s*400|INVALID_ARGUMENT/i.test(msg) && !/model/i.test(msg);
+        if (next && !badRequest) { activeModel = next; continue; }
         throw new Error(`Gemini API error. Tried: ${errors.join(" | ")}`);
       }
     }
